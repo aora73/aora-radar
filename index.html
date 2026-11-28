@@ -2,21 +2,130 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AORA Radar</title>
-<meta http-equiv="refresh" content="0; url=https://aoraradar.grok.me/">
-<link rel="canonical" href="https://aoraradar.grok.me/">
+<meta name="theme-color" content="#071015">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="AORA Radar">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
-  body { font-family: system-ui, sans-serif; background: #071015; color: #e7f2ec; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; text-align: center; }
-  a { color: #f2c14e; }
+  :root { --ink: #071015; --mist: #e7f2ec; --gold: #f2c14e; --muted: #8aa; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--mist); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .panel {
+    position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000;
+    background: rgba(7,16,21,0.92); border: 1px solid #1a2a30; border-radius: 12px;
+    padding: 12px 14px; max-width: 420px; backdrop-filter: blur(8px);
+  }
+  .brand { font-weight: 700; letter-spacing: 0.04em; font-size: 0.95rem; color: var(--gold); }
+  h1 { margin: 4px 0 8px; font-size: 1.4rem; font-weight: 600; }
+  .status { font-size: 0.9rem; color: var(--muted); min-height: 1.2em; }
+  button {
+    margin-top: 8px; background: var(--gold); color: #071015; border: 0; border-radius: 999px;
+    padding: 10px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; }
+  .info { margin-top: 8px; font-size: 0.85rem; line-height: 1.4; }
+  .footer { position: absolute; bottom: 8px; left: 12px; right: 12px; z-index: 1000; font-size: 0.7rem; color: #6a7; text-align: center; }
+  .leaflet-control-attribution { background: rgba(0,0,0,0.6) !important; color: #ccc !important; }
 </style>
 </head>
 <body>
-  <div>
-    <h1>AORA Radar</h1>
-    <p>Live weather radar for the Australian Offroad Academy.</p>
-    <p>Redirecting to the live app&hellip;</p>
-    <p><a href="https://aoraradar.grok.me/">Open AORA Radar</a></p>
-  </div>
+<div id="map"></div>
+<div class="panel">
+  <div class="brand">AORA RADAR</div>
+  <h1 id="title">Weather radar</h1>
+  <p class="status" id="status">Tap Use my location to centre the radar.</p>
+  <button id="locBtn" type="button">Use my location</button>
+  <div class="info" id="info"></div>
+</div>
+<div class="footer">Basemap © Esri · Radar © RainViewer · Rainfall © Open-Meteo</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const statusEl = document.getElementById('status');
+const infoEl = document.getElementById('info');
+const titleEl = document.getElementById('title');
+const locBtn = document.getElementById('locBtn');
+
+const map = L.map('map', { zoomControl: true }).setView([-26.46, 152.68], 8);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Esri',
+  maxZoom: 18
+}).addTo(map);
+
+let radarLayer = null;
+let marker = null;
+
+function setStatus(text) { statusEl.textContent = text; }
+
+function useLocation() {
+  if (!navigator.geolocation) {
+    setStatus('This browser has no location service. Search not available yet.');
+    return;
+  }
+  locBtn.disabled = true;
+  setStatus('Finding you…');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      locBtn.disabled = false;
+      setStatus('');
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      go(lat, lon, 'Your location');
+    },
+    () => {
+      locBtn.disabled = false;
+      setStatus('Location was blocked. Allow location for this site, or try again.');
+    },
+    { enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 }
+  );
+}
+
+async function go(lat, lon, label) {
+  titleEl.textContent = label;
+  map.setView([lat, lon], 9);
+  if (marker) map.removeLayer(marker);
+  marker = L.marker([lat, lon]).addTo(map).bindPopup(label).openPopup();
+
+  setStatus('Loading radar…');
+  try {
+    const api = await fetch('https://api.rainviewer.com/public/weather-maps.json').then(r => r.json());
+    const frames = api.radar?.past || [];
+    if (!frames.length) throw new Error('No radar frames');
+    const latest = frames[frames.length - 1];
+    if (radarLayer) map.removeLayer(radarLayer);
+    radarLayer = L.tileLayer(
+      api.host + latest.path + '/256/{z}/{x}/{y}/2/1_1.png',
+      { opacity: 0.65, attribution: 'RainViewer' }
+    ).addTo(map);
+    setStatus('Radar centred.');
+  } catch (e) {
+    setStatus('Radar unavailable right now.');
+  }
+
+  try {
+    const rain = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=precipitation&hourly=precipitation&past_days=1&forecast_days=1`
+    ).then(r => r.json());
+    const current = rain.current?.precipitation ?? null;
+    const since9 = rain.hourly?.precipitation?.slice(0, 9).reduce((a, b) => a + (b || 0), 0) ?? null;
+    infoEl.innerHTML = `
+      <div>Position: ${lat.toFixed(3)}°, ${lon.toFixed(3)}°</div>
+      <div>Current precip: ${current != null ? current.toFixed(1) + ' mm' : '—'}</div>
+      <div>Approx since 9am: ${since9 != null ? since9.toFixed(1) + ' mm' : '—'}</div>
+    `;
+  } catch {
+    infoEl.textContent = 'Rainfall data unavailable.';
+  }
+}
+
+locBtn.addEventListener('click', useLocation);
+
+// Do not auto-locate on load (matches Rainline)
+setStatus('Tap Use my location to centre the radar.');
+</script>
 </body>
 </html>
