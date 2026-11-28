@@ -28,6 +28,9 @@
   }
   button:disabled { opacity: 0.6; }
   .info { margin-top: 8px; font-size: 0.85rem; line-height: 1.4; }
+  .links { margin-top: 10px; font-size: 0.85rem; }
+  .links a { color: var(--gold); text-decoration: none; }
+  .links a:hover { text-decoration: underline; }
   .footer { position: absolute; bottom: 8px; left: 12px; right: 12px; z-index: 1000; font-size: 0.7rem; color: #6a7; text-align: center; }
   .leaflet-control-attribution { background: rgba(0,0,0,0.6) !important; color: #ccc !important; }
 </style>
@@ -40,6 +43,7 @@
   <p class="status" id="status">Tap Use my location to centre the radar.</p>
   <button id="locBtn" type="button">Use my location</button>
   <div class="info" id="info"></div>
+  <div class="links"><a href="https://rain-forecast.grok.me/">Open Rainline</a></div>
 </div>
 <div class="footer">Basemap © Esri · Radar © RainViewer · Rainfall © Open-Meteo</div>
 
