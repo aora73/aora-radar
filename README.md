@@ -1,11 +1,12 @@
 # AORA Radar
 
-Live weather radar web app for the Australian Offroad Academy.
+Live weather radar for the Australian Offroad Academy.
 
-- **Live app:** https://aoraradar.grok.me/
-- GPS-centred radar using RainViewer, Open-Meteo rainfall, Blitzortung lightning, Esri basemap.
-- Dark night theme with gold accents.
+- **Deployed:** https://aora73.github.io/aora-radar/
+- **Original Grok version:** https://aoraradar.grok.me/
 
-This repository holds a simple redirect landing page. The full app is published via Grok Build at the `.grok.me` address above.
+Location handling matches Rainline: a manual "Use my location" button that calls
+`navigator.geolocation.getCurrentPosition` with `{ enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 }`.
+It does not auto-locate on load, so it no longer gets stuck on "Locating…".
 
-Originally known as Radar Fix.
+Radar tiles from RainViewer, basemap from Esri, rainfall from Open-Meteo.
